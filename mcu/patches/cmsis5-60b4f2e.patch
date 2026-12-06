@@ -1,0 +1,455 @@
+Changes to CMSIS_5 (https://github.com/ARM-software/CMSIS_5, commit 60b4f2e, Apache-2.0)
+for "Generalizing Reuse Patterns for Efficient DNN on Microcontrollers" (ASPLOS '25):
+  * CMSIS/NN/Include/arm_nnfunctions.h: prototypes of the reuse kernels in mcu/cmsis5_overlay/.
+  * CMSIS/DSP/Include/dsp/matrix_functions.h: prototype of arm_mat_init_q7.
+  * Stock CMSIS-NN kernels: per-call timing with mbed's us_ticker_read() and printf
+    (enabled with PRINT / PROFILE); these kernels include parameter.h and are built
+    inside the mbed application.
+  * arm_convolve_HWC_q7_fast.c: the input/output channel-count check is removed.
+
+Apply inside a CMSIS_5 checkout at commit 60b4f2e:   git apply cmsis5-60b4f2e.patch
+(mcu/scripts/setup_cmsis5.sh applies it and copies the overlay files).
+
+diff --git a/CMSIS/DSP/Include/dsp/matrix_functions.h b/CMSIS/DSP/Include/dsp/matrix_functions.h
+index 3d4448835..4dce90d06 100755
+--- a/CMSIS/DSP/Include/dsp/matrix_functions.h
++++ b/CMSIS/DSP/Include/dsp/matrix_functions.h
+@@ -589,6 +589,19 @@ void arm_mat_init_q15(
+         uint16_t nColumns,
+         q15_t * pData);
+ 
++ /**
++   * @brief  Q7 matrix initialization.
++   * @param[in,out] S         points to an instance of the floating-point matrix structure.
++   * @param[in]     nRows     number of rows in the matrix.
++   * @param[in]     nColumns  number of columns in the matrix.
++   * @param[in]     pData     points to the matrix data array.
++   */
++void arm_mat_init_q7(
++        arm_matrix_instance_q7 * S,
++        uint16_t nRows,
++        uint16_t nColumns,
++        q7_t * pData);
++
+   /**
+    * @brief  Floating-point matrix initialization.
+    * @param[in,out] S         points to an instance of the floating-point matrix structure.
+diff --git a/CMSIS/NN/Include/arm_nnfunctions.h b/CMSIS/NN/Include/arm_nnfunctions.h
+index 4c20e9935..f7cd17c14 100644
+--- a/CMSIS/NN/Include/arm_nnfunctions.h
++++ b/CMSIS/NN/Include/arm_nnfunctions.h
+@@ -850,6 +850,96 @@ arm_status arm_convolve_HWC_q7_RGB(const q7_t *Im_in,
+                                    q15_t *bufferA,
+                                    q7_t *bufferB);
+ 
++/**
++ * @brief Q7 convolution function for RGB image
++ * @param[in]       Im_in       pointer to input tensor
++ * @param[in]       dim_im_in   input tensor dimention
++ * @param[in]       ch_im_in    number of input tensor channels
++ * @param[in]       wt          pointer to kernel weights
++ * @param[in]       ch_im_out   number of filters, i.e., output tensor channels
++ * @param[in]       dim_kernel  filter kernel size
++ * @param[in]       padding     padding sizes
++ * @param[in]       stride      convolution stride
++ * @param[in]       bias        pointer to bias
++ * @param[in]       bias_shift  amount of left-shift for bias
++ * @param[in]       out_shift   amount of right-shift for output
++ * @param[in,out]   Im_out      pointer to output tensor
++ * @param[in]       dim_im_out  output tensor dimension
++ * @param[in,out]   bufferA     pointer to buffer space for input
++ * @param[in,out]   bufferB     pointer to buffer space for output
++ * @param[in]   L     length of sub-vector
++ * @param[in]   H     power for Number of cluster
++ * @return     The function returns either
++ * <code>ARM_MATH_SIZE_MISMATCH</code> or <code>ARM_MATH_SUCCESS</code> based on the outcome of size checking.
++ *
++ * @details
++ *
++ * <b>Buffer size:</b>
++ *
++ * bufferA size: 2*ch_im_in*dim_kernel*dim_kernel
++ *
++ * bufferB size: 0
++ *
++ * <b>Input dimension constraints:</b>
++ *
++ * ch_im_in equals 3
++ *
++ * This kernel is written exclusively for convolution with ch_im_in
++ * equals 3. This applies on the first layer of CNNs which has input
++ * image with RGB format.
++ */
++
++arm_status arm_convolve_HWC_q7_RGB_cluster(const q7_t *Im_in,
++                                   const uint16_t dim_im_in,
++                                   const uint16_t ch_im_in,
++                                   const q7_t *wt,
++                                   const uint16_t ch_im_out,
++                                   const uint16_t dim_kernel,
++                                   const uint16_t padding,
++                                   const uint16_t stride,
++                                   const q7_t *bias,
++                                   const uint16_t bias_shift,
++                                   const uint16_t out_shift,
++                                   q7_t *Im_out,
++                                   const uint16_t dim_im_out,
++                                   const q7_t* LST_wt,
++                                   const uint16_t L,
++                                   const uint16_t H);
++
++arm_status arm_convolve_HWC_q7_RGB_reuse(const q7_t *Im_in,
++                                   const uint16_t dim_im_in,
++                                   const uint16_t ch_im_in,
++                                   const q7_t *wt,
++                                   const uint16_t ch_im_out,
++                                   const uint16_t dim_kernel,
++                                   const uint16_t padding,
++                                   const uint16_t stride,
++                                   const q7_t *bias,
++                                   const uint16_t bias_shift,
++                                   const uint16_t out_shift,
++                                   q7_t *Im_out,
++                                   const uint16_t dim_im_out,
++                                   const q7_t* LST_wt,
++                                   const uint16_t L,
++                                   const uint16_t H,
++                                   q15_t *bufferA);
++
++arm_status arm_convolve_HWC_q7_fast_cluster(const q7_t *Im_in,
++                                    const uint16_t dim_im_in,
++                                    const uint16_t ch_im_in,
++                                    const q7_t *wt,
++                                    const uint16_t ch_im_out,
++                                    const uint16_t dim_kernel,
++                                    const uint16_t padding,
++                                    const uint16_t stride,
++                                    const q7_t *bias,
++                                    const uint16_t bias_shift,
++                                    const uint16_t out_shift,
++                                    q7_t *Im_out,
++                                    const uint16_t dim_im_out,
++                                    const q7_t* LST_wt,
++                                    const uint16_t L,
++                                    const uint16_t H);
+ /**
+  * @brief Fast Q15 convolution function
+  * @param[in]       Im_in       pointer to input tensor
+@@ -933,7 +1023,28 @@ arm_status arm_convolve_HWC_q15_fast(const q15_t *Im_in,
+  * ch_im_out is multipe of 2
+  *
+  */
+-
++arm_status arm_convolve_1x1_HWC_q7_fast_nonsquare_reuse(const q7_t *Im_in,
++                                                  const uint16_t dim_im_in_x,
++                                                  const uint16_t dim_im_in_y,
++                                                  const uint16_t ch_im_in,
++                                                  const q7_t *wt,
++                                                  const uint16_t ch_im_out,
++                                                  const uint16_t dim_kernel_x,
++                                                  const uint16_t dim_kernel_y,
++                                                  const uint16_t padding_x,
++                                                  const uint16_t padding_y,
++                                                  const uint16_t stride_x,
++                                                  const uint16_t stride_y,
++                                                  const q7_t *bias,
++                                                  const uint16_t bias_shift,
++                                                  const uint16_t out_shift,
++                                                  q7_t *Im_out,
++                                                  const uint16_t dim_im_out_x,
++                                                  const uint16_t dim_im_out_y,
++                                                  const q7_t* LSH_wt,
++                                                  q15_t *bufferA,
++                                                  q7_t *bufferB);
++
+ arm_status arm_convolve_HWC_q15_fast_nonsquare(const q15_t *Im_in,
+                                                const uint16_t dim_im_in_x,
+                                                const uint16_t dim_im_in_y,
+diff --git a/CMSIS/NN/Source/BasicMathFunctions/arm_elementwise_add_s8.c b/CMSIS/NN/Source/BasicMathFunctions/arm_elementwise_add_s8.c
+index 6bade7ba6..88a953121 100644
+--- a/CMSIS/NN/Source/BasicMathFunctions/arm_elementwise_add_s8.c
++++ b/CMSIS/NN/Source/BasicMathFunctions/arm_elementwise_add_s8.c
+@@ -28,6 +28,7 @@
+  *
+  * -------------------------------------------------------------------- */
+ 
++#include "parameter.h"
+ #include "arm_nnfunctions.h"
+ #include "arm_nnsupportfunctions.h"
+ 
+@@ -81,6 +82,7 @@ arm_status arm_elementwise_add_s8(const int8_t *input_1_vect,
+                                   const int32_t out_activation_max,
+                                   const uint32_t block_size)
+ {
++    uint32_t all_s = us_ticker_read();
+ #if defined(ARM_MATH_MVEI)
+     int32_t count = (int32_t)block_size;
+ 
+@@ -243,7 +245,11 @@ arm_status arm_elementwise_add_s8(const int8_t *input_1_vect,
+     }
+ 
+ #endif /* ARM_MATH_MVEI */
+-
++    uint32_t all_e = us_ticker_read();
++    float all_d = (float)(all_e-all_s)/1000;
++#ifdef PRINT
++    printf("Add All %.2f ms\n", all_d);
++#endif
+     return (ARM_MATH_SUCCESS);
+ }
+ 
+diff --git a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_1x1_HWC_q7_fast_nonsquare.c b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_1x1_HWC_q7_fast_nonsquare.c
+index 3db3ba4c6..9a8bf8d89 100644
+--- a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_1x1_HWC_q7_fast_nonsquare.c
++++ b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_1x1_HWC_q7_fast_nonsquare.c
+@@ -30,6 +30,7 @@
+ 
+ #include "arm_nnfunctions.h"
+ #include "arm_nnsupportfunctions.h"
++#include "parameter.h"
+ 
+ /**
+  *  @ingroup groupNN
+@@ -121,6 +122,7 @@ arm_status arm_convolve_1x1_HWC_q7_fast_nonsquare(const q7_t *Im_in,
+         return ARM_MATH_SIZE_MISMATCH;
+     }
+ 
++    uint32_t all_s = us_ticker_read();
+     for (i_out_y = 0; i_out_y < dim_im_out_y; i_out_y++)
+     {
+         for (i_out_x = 0; i_out_x < dim_im_out_x; i_out_x++)
+@@ -225,7 +227,11 @@ arm_status arm_convolve_1x1_HWC_q7_fast_nonsquare(const q7_t *Im_in,
+     }
+ 
+ #endif /* ARM_MATH_DSP */
+-
++    uint32_t all_e = us_ticker_read();
++    float all_d = (float)(all_e-all_s)/1000;
++#ifdef PRINT
++    printf("PW nonsqure All %.2f ms\n", all_d);
++#endif
+     /* Return to application */
+     return ARM_MATH_SUCCESS;
+ }
+diff --git a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q15_fast_nonsquare.c b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q15_fast_nonsquare.c
+index 7babe51ea..154721a39 100644
+--- a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q15_fast_nonsquare.c
++++ b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q15_fast_nonsquare.c
+@@ -80,6 +80,7 @@
+  * ch_im_out is multiple of 2
+  *
+  */
++ #define PRINT
+ 
+ arm_status arm_convolve_HWC_q15_fast_nonsquare(const q15_t *Im_in,
+                                                const uint16_t dim_im_in_x,
+diff --git a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_RGB.c b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_RGB.c
+index 618f49230..852134f71 100644
+--- a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_RGB.c
++++ b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_RGB.c
+@@ -27,7 +27,7 @@
+  * Target Processor:  Cortex-M cores
+  *
+  * -------------------------------------------------------------------- */
+-
++#include "parameter.h"
+ #include "arm_nnfunctions.h"
+ #include "arm_nnsupportfunctions.h"
+ 
+@@ -77,6 +77,8 @@
+  * image with RGB format.
+  */
+ 
++#define PRINT
++
+ arm_status arm_convolve_HWC_q7_RGB(const q7_t *Im_in,
+                                    const uint16_t dim_im_in,
+                                    const uint16_t ch_im_in,
+@@ -110,11 +112,18 @@ arm_status arm_convolve_HWC_q7_RGB(const q7_t *Im_in,
+     {
+         return ARM_MATH_SIZE_MISMATCH;
+     }
++    float all_d = 0;
++    float slice_d = 0;
++    uint32_t slice_cnt = 0;
++    float mat_mult_d = 0;
++    uint32_t mat_mult_cnt = 0;
++    uint32_t all_s = us_ticker_read();
+     // This part implements the im2col function
+     for (i_out_y = 0; i_out_y < dim_im_out; i_out_y++)
+     {
+         for (i_out_x = 0; i_out_x < dim_im_out; i_out_x++)
+         {
++            uint32_t slice_s = us_ticker_read();slice_cnt++;
+             for (i_ker_y = i_out_y * stride - padding; i_ker_y < i_out_y * stride - padding + dim_kernel; i_ker_y++)
+             {
+                 for (i_ker_x = i_out_x * stride - padding; i_ker_x < i_out_x * stride - padding + dim_kernel; i_ker_x++)
+@@ -174,20 +183,38 @@ arm_status arm_convolve_HWC_q7_RGB(const q7_t *Im_in,
+ #endif
+                         pBuffer += 2;
+                     }
+-                }
++                }
+             }
+-
++            uint32_t slice_e = us_ticker_read();
++            slice_d += (float)(slice_e-slice_s)/1000;
+             if (pBuffer == bufferA + 2 * 3 * dim_kernel * dim_kernel)
+             {
++                uint32_t mat_mult_s = us_ticker_read();mat_mult_cnt++;
+                 pOut = arm_nn_mat_mult_kernel_q7_q15(
+                     wt, bufferA, ch_im_out, 3 * dim_kernel * dim_kernel, bias_shift, out_shift, bias, pOut);
+ 
+                 /* counter reset */
+                 pBuffer = bufferA;
++                uint32_t mat_mult_e = us_ticker_read();
++                mat_mult_d += (float)(mat_mult_e-mat_mult_s)/1000;
+             }
++
+         }
+     }
+-
++    uint32_t all_e = us_ticker_read();
++    all_d = (float)(all_e-all_s)/1000;
++#ifdef PROFILE
++    printf("All %.2f ms; slice : (%.2f ms, %d) ; Two-row mat_mult: (%.2f ms, %d); \r\n",
++            all_d,
++            slice_d/slice_cnt,
++            slice_cnt,
++            mat_mult_d/mat_mult_cnt,
++            mat_mult_cnt
++    );
++#endif
++#ifdef PRINT
++    printf("RGB All %.2f ms\n", all_d);
++#endif
+     /* left-over because odd number of output pixels */
+     if (pBuffer != bufferA)
+     {
+diff --git a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_basic.c b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_basic.c
+index e274413ad..51bb5c558 100644
+--- a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_basic.c
++++ b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_basic.c
+@@ -30,6 +30,7 @@
+ 
+ #include "arm_nnfunctions.h"
+ #include "arm_nnsupportfunctions.h"
++#include "parameter.h"
+ 
+ /**
+  *  @ingroup groupNN
+@@ -99,7 +100,8 @@ arm_status arm_convolve_HWC_q7_basic(const q7_t *Im_in,
+      */
+     q15_t *pBuffer = bufferA;
+     q7_t *pOut = Im_out;
+-
++    float all_d = 0;
++    uint32_t all_s = us_ticker_read();
+     /* This part implements the im2col function */
+     for (i_out_y = 0; i_out_y < dim_im_out; i_out_y++)
+     {
+@@ -218,6 +220,11 @@ arm_status arm_convolve_HWC_q7_basic(const q7_t *Im_in,
+ 
+ #endif /* ARM_MATH_DSP */
+ 
++    uint32_t all_e = us_ticker_read();
++    all_d = (float)(all_e-all_s)/1000;
++    #ifdef PRINT
++    printf("Basic All %.2f ms\n", all_d);
++    #endif
+     /* Return to application */
+     return ARM_MATH_SUCCESS;
+ }
+diff --git a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_fast.c b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_fast.c
+index 51d98fd85..4b88f0c18 100644
+--- a/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_fast.c
++++ b/CMSIS/NN/Source/ConvolutionFunctions/arm_convolve_HWC_q7_fast.c
+@@ -87,7 +87,7 @@
+  * This reduces the total number of boundary condition checks and improves
+  * the data copying performance.
+  */
+-
++#define PRINT
+ arm_status arm_convolve_HWC_q7_fast(const q7_t *Im_in,
+                                     const uint16_t dim_im_in,
+                                     const uint16_t ch_im_in,
+@@ -118,11 +118,6 @@ arm_status arm_convolve_HWC_q7_fast(const q7_t *Im_in,
+     q15_t *pBuffer = bufferA;
+     q7_t *pOut = Im_out;
+ 
+-    if (ch_im_in % 4 != 0 || ch_im_out % 2 != 0)
+-    {
+-        /* check if the input dimension meets the constraints */
+-        return ARM_MATH_SIZE_MISMATCH;
+-    }
+ 
+     /*
+      *  Here we split the entire matrix into three regions depending on the padding situation
+@@ -132,6 +127,8 @@ arm_status arm_convolve_HWC_q7_fast(const q7_t *Im_in,
+      */
+ 
+     /* top part */
++    uint32_t all_s = us_ticker_read();
++    float all_d = 0;
+     for (i_out_y = 0; i_out_y < padding; i_out_y++)
+     {
+         for (i_out_x = 0; i_out_x < dim_im_out; i_out_x++)
+@@ -370,7 +367,12 @@ arm_status arm_convolve_HWC_q7_fast(const q7_t *Im_in,
+     }
+ 
+ #endif /* ARM_MATH_DSP */
+-
++
++    uint32_t all_e = us_ticker_read();
++    all_d = (float)(all_e-all_s)/1000;
++    #ifdef PRINT
++    printf("Fast All %.2f\n", all_d);
++    #endif
+     /* Return to application */
+     return ARM_MATH_SUCCESS;
+ }
+diff --git a/CMSIS/NN/Source/ConvolutionFunctions/arm_depthwise_separable_conv_HWC_q7_nonsquare.c b/CMSIS/NN/Source/ConvolutionFunctions/arm_depthwise_separable_conv_HWC_q7_nonsquare.c
+index 829acf900..87d466bda 100644
+--- a/CMSIS/NN/Source/ConvolutionFunctions/arm_depthwise_separable_conv_HWC_q7_nonsquare.c
++++ b/CMSIS/NN/Source/ConvolutionFunctions/arm_depthwise_separable_conv_HWC_q7_nonsquare.c
+@@ -30,6 +30,7 @@
+ 
+ #include "arm_nnfunctions.h"
+ #include "arm_nnsupportfunctions.h"
++#include "parameter.h"
+ 
+ /**
+  *  @ingroup groupNN
+@@ -115,6 +116,7 @@ arm_status arm_depthwise_separable_conv_HWC_q7_nonsquare(const q7_t *Im_in,
+     q7_t *pOut = Im_out;
+     uint16_t rowCnt;
+     uint16_t row_shift;
++    uint32_t all_s = us_ticker_read();
+ 
+     /* do some checking here, basically ch_im_in == ch_im_out */
+     if (ch_im_in != ch_im_out)
+@@ -417,6 +419,11 @@ arm_status arm_depthwise_separable_conv_HWC_q7_nonsquare(const q7_t *Im_in,
+     }
+ 
+ #endif /* ARM_MATH_DSP */
++    uint32_t all_e = us_ticker_read();
++    float all_d = (float)(all_e-all_s)/1000;
++#ifdef PRINT
++    printf("DW nonsqure All %.2f ms\n", all_d);
++#endif
+ 
+     /* Return to application */
+     return ARM_MATH_SUCCESS;
+diff --git a/CMSIS/NN/Source/ConvolutionFunctions/arm_nn_mat_mult_kernel_q7_q15.c b/CMSIS/NN/Source/ConvolutionFunctions/arm_nn_mat_mult_kernel_q7_q15.c
+index 05c95b669..35e404ec5 100644
+--- a/CMSIS/NN/Source/ConvolutionFunctions/arm_nn_mat_mult_kernel_q7_q15.c
++++ b/CMSIS/NN/Source/ConvolutionFunctions/arm_nn_mat_mult_kernel_q7_q15.c
+@@ -40,7 +40,7 @@
+ q7_t *arm_nn_mat_mult_kernel_q7_q15(const q7_t *pA,
+                                     const q15_t *pInBuffer,
+                                     const uint16_t ch_im_out,
+-                                    const uint16_t numCol_A,
++                                    const uint16_t numCol_A, // ch_im_in(3)xk_size^2
+                                     const uint16_t bias_shift,
+                                     const uint16_t out_shift,
+                                     const q7_t *bias,

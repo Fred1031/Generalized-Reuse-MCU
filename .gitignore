@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+*.egg
+*.whl
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# CUDA / C++ extension build products
+*.so
+*.o
+*.obj
+*.a
+
+# mbed / MCU build output
+BUILD/
+mbed-os/
+BSP_DISCO_F469NI/
+LCD_DISCO_F469NI/
+*.bin
+*.elf
+*.hex
+*.map
+mbed_settings.py
+.mbed
+
+# Model weights exported to C headers (generated, not distributed)
+weights.h
+
+# Data, checkpoints, experiment outputs
+data/
+EXP/
+*.pt
+*.pth
+*.pth.tar
+*.ckpt
+*.npy
+*.pkl
+*.csv
+*.xlsx
+*.log
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+

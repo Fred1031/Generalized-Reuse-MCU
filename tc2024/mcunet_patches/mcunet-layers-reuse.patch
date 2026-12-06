@@ -1,0 +1,175 @@
+Patch for mcunet (https://github.com/mit-han-lab/mcunet, commit 9c164f8;
+MIT License, Copyright (c) 2022 MIT HAN Lab): lets selected layers of MCUNet use the
+reuse convolution Conv2d_TREC (imported from conv_layer.py, e.g. pc/imagenet64/conv_layer.py).
+Set the `trec`, `trec_inverted` and `trec_point` flags in the patched layers.py to choose
+the layers; with all flags False the network is the original MCUNet.
+
+Apply inside an mcunet checkout:   patch -p1 < mcunet-layers-reuse.patch
+
+--- a/mcunet/tinynas/nn/modules/layers.py
++++ b/mcunet/tinynas/nn/modules/layers.py
+@@ -4,6 +4,11 @@
+ 
+ from collections import OrderedDict
+ 
++try:
++    from conv_layer import Conv2d_TREC as Conv2d_DeepReuse  # reuse convolution (pc/imagenet64/conv_layer.py)
++except ImportError:
++    Conv2d_DeepReuse = None
++
+ import torch.nn as nn
+ from ....utils import MyModule, build_activation, get_same_padding, SEModule, ShuffleLayer
+ 
+@@ -120,6 +125,8 @@
+         raise NotImplementedError
+ 
+ 
++conv_count = 0
++
+ class ConvLayer(My2DLayer):
+ 
+     def __init__(self, in_channels, out_channels,
+@@ -187,9 +194,25 @@
+ 
+     @staticmethod
+     def build_from_config(config):
+-        return ConvLayer(**config)
++        global conv_count
++
++        trec = False
++        conv_count += 1
++
++        if conv_count == 4:
++            trec = False  # set to True to use Conv2d_TREC for this layer
+ 
++        if trec:
++            param_L = [0] 
++            param_H = [0] 
+ 
++            param_L[0] = 24
++            param_H[0] = 10
++            return Conv2d_DeepReuse(config['in_channels'], config['out_channels'], 3, param_L[0], param_H[0], 1, stride=config['stride'], padding=1, bias=False)
++        else:
++            return ConvLayer(**config)
++
++
+ class DepthConvLayer(My2DLayer):
+ 
+     def __init__(self, in_channels, out_channels,
+@@ -447,6 +470,8 @@
+         return ZeroLayer(**config)
+ 
+ 
++MBIcount = 0
++
+ class MBInvertedConvLayer(MyModule):
+ 
+     def __init__(self, in_channels, out_channels,
+@@ -463,6 +488,16 @@
+         self.act_func = act_func
+         self.use_se = use_se
+ 
++        global MBIcount
++        MBIcount += 1
++        trec = False
++        trec_inverted = False
++
++        ###### TREC for the inverted conv layer
++        if MBIcount == 2:
++            trec_inverted = False  # set to True to use Conv2d_TREC for this layer
++
++
+         if self.mid_channels is None:
+             feature_dim = round(self.in_channels * self.expand_ratio)
+         else:
+@@ -471,27 +506,76 @@
+         if self.expand_ratio == 1:
+             self.inverted_bottleneck = None
+         else:
+-            self.inverted_bottleneck = nn.Sequential(OrderedDict([
+-                ('conv', nn.Conv2d(self.in_channels, feature_dim, 1, 1, 0, bias=False)),
+-                ('bn', nn.BatchNorm2d(feature_dim)),
+-                ('act', build_activation(self.act_func, inplace=True)),
+-            ]))
++
++            if trec_inverted == False:
++                self.inverted_bottleneck = nn.Sequential(OrderedDict([
++                    ('conv', nn.Conv2d(self.in_channels, feature_dim, 1, 1, 0, bias=False)),
++                    ('bn', nn.BatchNorm2d(feature_dim)),
++                    ('act', build_activation(self.act_func, inplace=True)),
++                ]))
++            else:
++                param_L = [0] 
++                param_H = [0] 
++
++                param_L[0] = 16
++                param_H[0] = 5
++                self.inverted_bottleneck = nn.Sequential(OrderedDict([
++                    ('conv', Conv2d_DeepReuse(self.in_channels, feature_dim, 1, param_L[0], param_H[0], 1, 1, 0)),
++                    ('bn', nn.BatchNorm2d(feature_dim)),
++                    ('act', build_activation(self.act_func, inplace=True)),
++                ]))
+ 
++
+         pad = get_same_padding(self.kernel_size)
+-        depth_conv_modules = [
+-            ('conv', nn.Conv2d(feature_dim, feature_dim, kernel_size, stride, pad, groups=feature_dim, bias=False)),
+-            ('bn', nn.BatchNorm2d(feature_dim)),
+-            ('act', build_activation(self.act_func, inplace=True))
+-        ]
++
++
++
++        if MBIcount == 3:
++            trec = False  # set to True to use Conv2d_TREC for this layer
++
++        if trec == False:
++            depth_conv_modules = [
++                ('conv', nn.Conv2d(feature_dim, feature_dim, kernel_size, stride, pad, groups=feature_dim, bias=False)),
++                ('bn', nn.BatchNorm2d(feature_dim)),
++                ('act', build_activation(self.act_func, inplace=True))
++            ]
++        else:
++            param_L = [0] 
++            param_H = [0] 
++
++            param_L[0] = 144
++            param_H[0] = 10
++            depth_conv_modules = [
++                ('conv', Conv2d_DeepReuse(feature_dim, feature_dim, kernel_size, param_L[0], param_H[0], 0, stride=stride, padding=pad)),
++                ('bn', nn.BatchNorm2d(feature_dim)),
++                ('acti', build_activation(self.act_func, inplace=True))
++            ]
++
+         if self.use_se:
+             depth_conv_modules.append(('se', SEModule(feature_dim)))
+         self.depth_conv = nn.Sequential(OrderedDict(depth_conv_modules))
+ 
+-        self.point_linear = nn.Sequential(OrderedDict([
+-            ('conv', nn.Conv2d(feature_dim, out_channels, 1, 1, 0, bias=False)),
+-            ('bn', nn.BatchNorm2d(out_channels)),
+-        ]))
++        trec_point = False
++        if MBIcount == 2:
++            trec_point = False  # set to True to use Conv2d_TREC for this layer
+ 
++        if trec_point == False:
++            self.point_linear = nn.Sequential(OrderedDict([
++                ('conv', nn.Conv2d(feature_dim, out_channels, 1, 1, 0, bias=False)),
++                ('bn', nn.BatchNorm2d(out_channels)),
++            ]))
++        else:
++            param_L = [0] 
++            param_H = [0] 
++
++            param_L[0] = 16
++            param_H[0] = 10
++            self.point_linear = nn.Sequential(OrderedDict([
++                ('conv', Conv2d_DeepReuse(feature_dim, out_channels, 1, param_L[0], param_H[0], 0, stride=1, padding=0)),
++                ('bn', nn.BatchNorm2d(out_channels)),
++            ]))
++
++
+     def forward(self, x):
+         if self.inverted_bottleneck:
+             x = self.inverted_bottleneck(x)

@@ -1,0 +1,57 @@
+#pragma once
+#include <torch/extension.h>
+
+std::vector<at::Tensor> conv_deep_reuse_forward(const at::Tensor input,
+                                                const at::Tensor weights,
+                                                const at::Tensor bias,
+                                                at::Tensor random_vectors,
+                                                const int64_t pad_height,
+                                                const int64_t pad_width,
+                                                const int64_t stride_height,
+                                                const int64_t stride_width,
+                                                const int64_t param_L,
+                                                const int64_t param_H,
+                                                const bool do_bias,
+                                                const bool is_training,
+                                                const bool print_rc);
+
+std::vector<at::Tensor> reuse_forward(const at::Tensor input,
+                                                const at::Tensor weights,
+                                                at::Tensor random_vectors,
+                                                const int64_t pad_height,
+                                                const int64_t pad_width,
+                                                const int64_t stride_height,
+                                                const int64_t stride_width,
+                                                const int64_t param_L,
+                                                const int64_t param_H,
+                                                const bool do_bias,
+                                                const bool is_training,
+                                                const bool print_rc);
+
+std::vector<at::Tensor> first_round_reuse_forward(const at::Tensor input,
+                                                const at::Tensor weights,
+                                                at::Tensor random_vectors,
+                                                const int64_t pad_height,
+                                                const int64_t pad_width,
+                                                const int64_t stride_height,
+                                                const int64_t stride_width,
+                                                const int64_t param_L,
+                                                const int64_t param_H,
+                                                const bool do_bias,
+                                                const bool is_training,
+                                                const bool print_rc);
+
+std::vector<at::Tensor> cross_round_reuse_forward(const at::Tensor input,
+                                                const at::Tensor weights,
+                                                at::Tensor centroids_info_0,
+                                                at::Tensor centroids_info_1,
+                                                at::Tensor centroids_info_2,
+                                                const int64_t pad_height,
+                                                const int64_t pad_width,
+                                                const int64_t stride_height,
+                                                const int64_t stride_width,
+                                                const int64_t param_L,
+                                                const int64_t param_H,
+                                                const bool do_bias,
+                                                const bool is_training,
+                                                const bool print_rc);

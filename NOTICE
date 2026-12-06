@@ -1,0 +1,22 @@
+Copyright 2025 Jiesong Liu, Bin Ren, Xipeng Shen
+Files under tc2024/ and the other parts of this repository written for the IEEE TC 2024 paper "Enabling Efficient Deep Learning on MCU With Transient Redundancy Elimination" are Copyright 2024 the authors of that paper (Jiesong Liu, Feng Zhang, Jiawei Guan, Hsin-Hsuan Sung, Xiaoguang Guo, Saiqin Long, Xiaoyong Du, Xipeng Shen).
+
+This repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository contains software derived from the following projects:
+
+* CMSIS_5 (https://github.com/ARM-software/CMSIS_5, commit 60b4f2e)
+  Copyright (C) 2010-2021 Arm Limited or its affiliates. Apache License, Version 2.0.
+  Used in: mcu/cmsis5_overlay/ (kernels derived from CMSIS-NN / CMSIS-DSP sources)
+           and mcu/patches/cmsis5-60b4f2e.patch (changes to CMSIS_5 files).
+
+* ML-examples (https://github.com/ARM-software/ML-examples, commit 13e702f)
+  Copyright Arm Limited. Apache License, Version 2.0.
+  Used in: mcu/app/camera_with_nn.cpp (derived from
+           cmsisnn-cifar10/camera_demo/camera_with_nn/camera_with_nn.cpp); the model files in
+           mcu/models/ and tc2024/mcu_models/ follow the structure of cmsisnn-cifar10/code/m7.
+
+* mcunet (https://github.com/mit-han-lab/mcunet, commit 9c164f8)
+  Copyright (c) 2022 MIT HAN Lab. MIT License.
+  Used in: tc2024/mcunet_patches/ (patches against mcunet files; applying them produces
+           modified versions of MIT-licensed files, which remain under the MIT License).

@@ -1,0 +1,60 @@
+Patch for eval_torch.py of mcunet (https://github.com/mit-han-lab/mcunet, commit 9c164f8;
+MIT License, Copyright (c) 2022 MIT HAN Lab): evaluates a pretrained MCUNet model at
+64x64 resolution on an ImageNet validation folder whose sub-folders are named by class index.
+
+Apply inside an mcunet checkout:   patch -p1 < mcunet-eval_torch.patch
+
+--- a/eval_torch.py
++++ b/eval_torch.py
+@@ -15,7 +15,7 @@
+ # Training settings
+ parser = argparse.ArgumentParser()
+ # net setting
+-parser.add_argument('--net_id', type=str, help='net id of the model')
++parser.add_argument('--net_id', default='mcunet-in0', type=str, help='net id of the model')
+ # data loader setting
+ parser.add_argument('--dataset', default='imagenet', type=str, choices=['imagenet', 'vww'])
+ parser.add_argument('--data-dir', default=os.path.expanduser('/dataset/imagenet/val'),
+@@ -30,6 +30,7 @@
+ torch.backends.cudnn.benchmark = True
+ device = 'cuda'
+ 
++class_names = []
+ 
+ def build_val_data_loader(resolution):
+     normalize = transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5])
+@@ -52,6 +53,10 @@
+         raise NotImplementedError
+     val_dataset = datasets.ImageFolder(args.data_dir, transform=val_transform)
+     val_loader = torch.utils.data.DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, **kwargs)
++
++    global class_names
++    class_names = val_dataset.classes
++
+     return val_loader
+ 
+ 
+@@ -60,9 +65,14 @@
+     val_loss = AverageMeter()
+     val_top1 = AverageMeter()
+ 
++    print('The number of classes:', len(class_names))
++
+     with tqdm(total=len(val_loader), desc='Validate') as t:
+         with torch.no_grad():
+-            for data, target in val_loader:
++            for data, basic_labels in val_loader:
++                target = torch.zeros_like(basic_labels).to(device)
++                for j in range(target.shape[0]):
++                    target[j] = int(class_names[basic_labels[j]])
+                 data, target = data.to(device), target.to(device)
+ 
+                 output = model(data)
+@@ -78,6 +88,7 @@
+ 
+ def main():
+     model, resolution, description = build_model(args.net_id, pretrained=True)
++    resolution = 64
+     model = model.to(device)
+     model.eval()
+     val_loader = build_val_data_loader(resolution)
